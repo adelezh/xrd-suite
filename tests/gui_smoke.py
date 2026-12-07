@@ -124,6 +124,18 @@ def monitor_checks(folder,output):
     try:
         with patch('tkinter.messagebox.showerror',side_effect=lambda *a,**k:errors.append(str(a))),patch('tkinter.messagebox.showwarning'):
             app.geometry('1000x950+10+10');pump(app)
+            with patch('tkinter.filedialog.askdirectory', return_value=str(integration)) as choose:
+                invoke(app, 'Load calibration')
+                choose.assert_called_once()
+            loaded = app._calibration
+            assert loaded.folder == str(integration.resolve())
+            assert Path(loaded.sources[0]).name in app.calibration_status_var.get()
+            with patch('tkinter.filedialog.askdirectory', return_value=''):
+                invoke(app, 'Load calibration')
+            with patch('tkinter.filedialog.askdirectory', return_value=str(folder)), patch('tkinter.messagebox.showerror') as error:
+                invoke(app, 'Load calibration')
+                assert 'integration folder' in error.call_args.args[1]
+            assert app._calibration is loaded
             app.watch_folder_var.set(str(folder/'integration'));app.xmin_var.set('1.5');app.xmax_var.set('5')
             app._auto_scan_and_plot();pump(app)
             assert [Path(p).name for p in app.selected_files] == [xy.name, 'synthetic_primary-2_mean_tth.chi']

@@ -1,7 +1,7 @@
 """Optional calibrated guide; interaction only changes inspector artists."""
 from pathlib import Path
 import tkinter as tk
-from tkinter import ttk
+from tkinter import filedialog, messagebox, ttk
 import numpy as np
 from . import xrd_calibration as calibration
 
@@ -26,7 +26,7 @@ class RingGuideMixin:
     def _build_calibration_controls(self, parent):
         panel = ttk.LabelFrame(parent, text='Calibration source', padding=8)
         panel.pack(fill='x', pady=6)
-        ttk.Button(panel, text='Load calibration', command=self._load_ring_calibration).pack(anchor='w')
+        ttk.Button(panel, text='Load calibration', command=self._choose_ring_calibration).pack(anchor='w')
         ttk.Label(panel, textvariable=self.calibration_status_var, wraplength=450).pack(fill='x')
         self._ring_update_controls()
 
@@ -48,7 +48,14 @@ class RingGuideMixin:
             folder = self.watch_folder_var.get()
         if folder != self._calibration_folder:
             self._calibration_folder = folder
-            self._load_ring_calibration()
+            self._load_ring_calibration(folder)
+
+    def _choose_ring_calibration(self):
+        initial = self._calibration_folder or self._folder_dialog_initial_dir()
+        folder = filedialog.askdirectory(parent=self, title='Select the integration folder for calibration',
+                                         initialdir=str(initial), mustexist=True)
+        if folder:
+            self._load_ring_calibration(folder, interactive=True)
 
     def _autoload_calibration_for_files(self, files):
         """Load calibration for a manually selected, single integration folder.
@@ -73,15 +80,21 @@ class RingGuideMixin:
         self._calibration_folder = resolved
         self._load_ring_calibration(folder)
 
-    def _load_ring_calibration(self, folder=None):
+    def _load_ring_calibration(self, folder, interactive=False):
+        try:
+            result = calibration.load_folder_calibration(folder)
+        except Exception as exc:
+            if interactive:
+                messagebox.showerror('Could not load calibration', str(exc), parent=self)
+                return
+            result = None
+            self._calibration_message = str(exc)
         self.clear_ring_guide()
-        self._calibration = None
+        self._calibration = result
         self._ring_backend_ready = False
         self._geometry_cache.clear()
-        try:
-            source = folder if folder is not None else self.watch_folder_var.get().strip()
-            result = calibration.load_folder_calibration(source)
-            self._calibration = result
+        if result is not None:
+            self._calibration_folder = result.folder
             self._calibration_message = 'Calibration: ' + ', '.join(Path(p).name for p in result.sources)
             self.calc_wavelength_var.set(f'{result.wavelength_angstrom:.12g}')
             try:
@@ -89,8 +102,6 @@ class RingGuideMixin:
                 self._ring_backend_ready = True
             except Exception as exc:
                 self._calibration_message += f'; guide unavailable: {exc}'
-        except Exception as exc:
-            self._calibration_message = str(exc)
         self._ring_update_controls()
 
     def _ring_wavelength_changed(self, *_):
