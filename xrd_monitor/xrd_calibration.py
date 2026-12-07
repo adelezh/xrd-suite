@@ -101,7 +101,7 @@ def load_folder_calibration(folder):
     folder = Path(folder).expanduser().resolve()
     if folder.name.lower() != 'integration' or not folder.is_dir():
         raise ValueError('Select an integration folder to load calibration')
-    pattern = re.compile(r'^(.+)_primary-[1-9]\d*_mean_(?:tth|q)\.chi$', re.I)
+    pattern = re.compile(r'^(.+)_primary-[1-9]\d*_mean_(?:tth|q)\.(?:chi|xy)$', re.I)
     prefixes = {match.group(1) for path in folder.iterdir()
                 if path.is_file() and (match := pattern.fullmatch(path.name))}
     if not prefixes:

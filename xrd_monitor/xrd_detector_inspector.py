@@ -11,7 +11,7 @@ import matplotlib.pyplot as plt
 from . import xrd_peak_workflow as workflow
 from .xrd_ring_guide import RingGuideMixin
 
-_INTEGRATION = re.compile(r"^(?P<prefix>.+)_primary-(?P<scan>[1-9]\d*)_mean_(?P<kind>tth|q)\.chi$", re.I)
+_INTEGRATION = re.compile(r"^(?P<prefix>.+)_primary-(?P<scan>[1-9]\d*)_mean_(?P<kind>tth|q)\.(?:chi|xy)$", re.I)
 SELECTION_MESSAGE = "Select exactly one integration file to inspect its 2D/1D pattern."
 
 
@@ -19,7 +19,7 @@ def integration_metadata(filename):
     path = Path(filename).resolve()
     match = _INTEGRATION.fullmatch(path.name)
     if match is None:
-        raise ValueError(f"Unrecognized integration filename: {path.name}; expected PREFIX_primary-N_mean_tth.chi or PREFIX_primary-N_mean_q.chi (N >= 1).")
+        raise ValueError(f"Unrecognized integration filename: {path.name}; expected PREFIX_primary-N_mean_tth or PREFIX_primary-N_mean_q with a .chi or .xy extension (N >= 1).")
     return path, match['prefix'], int(match['scan']), match['kind'].lower()
 
 

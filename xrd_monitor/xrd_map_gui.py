@@ -405,22 +405,13 @@ class XRDMapGUI(LayoutMixin, DetectorInspectorMixin, tk.Tk):
         self.passpath_var.set(str(self._compute_passpath()))
 
     # --- File dialog helpers ---
-    def _chi_filetypes(self):
-        dtype = (self.type_var.get() or "tth").lower()
-        if dtype == "tth":
-            return [("CHI files (tth)", "*tth.chi"), ("All CHI (*.chi)", "*.chi"), ("All files", "*.*")]
-        elif dtype == "q":
-            return [("CHI files (q)", "*q.chi"), ("All CHI (*.chi)", "*.chi"), ("All files", "*.*")]
-        else:
-            return [("CHI files", "*.chi"), ("All files", "*.*")]
-
-    def _glob_pattern(self):
-        dtype = (self.type_var.get() or "tth").lower()
-        if dtype == "q":
-            return "*q.chi"
-        if dtype == "tth":
-            return "*tth.chi"
-        return "*.chi"
+    def _curve_filetypes(self):
+        dtype = self.type_var.get().lower()
+        return [
+            ("XRD curves", ("*.chi", "*.xy")),
+            (f"XRD curves ({dtype})", (f"*{dtype}.chi", f"*_{dtype}.xy")),
+            ("All files", "*.*"),
+        ]
 
     # --- Choose/browse ---
     def _folder_dialog_initial_dir(self):
@@ -467,9 +458,9 @@ class XRDMapGUI(LayoutMixin, DetectorInspectorMixin, tk.Tk):
     # ---------- File operations ----------
     def add_files(self):
         paths = filedialog.askopenfilenames(
-            title="Select .chi files",
+            title="Select CHI or XY files",
             initialdir=str(self._folder_dialog_initial_dir()),
-            filetypes=self._chi_filetypes()
+            filetypes=self._curve_filetypes()
         )
         if paths:
             self._sync_file_list_from_folder(self.selected_files + list(paths))
@@ -643,9 +634,7 @@ class XRDMapGUI(LayoutMixin, DetectorInspectorMixin, tk.Tk):
             self._schedule_next_scan(immediate=True)
 
     def _folder_snapshot(self, folder: Path):
-        pattern = self._glob_pattern()
-        paths = sorted(Path(folder).glob(pattern), key=natural_sort_key)
-        paths = [p for p in paths if p.is_file() and p.suffix.lower() == ".chi"]
+        paths = self._matching_folder_paths(folder)
         if not paths: return set(), 0.0
         signatures = tuple((str(p), p.stat().st_mtime_ns, p.stat().st_size) for p in paths)
         return set(map(str, paths)), signatures
@@ -654,8 +643,24 @@ class XRDMapGUI(LayoutMixin, DetectorInspectorMixin, tk.Tk):
         folder = Path(self.watch_folder_var.get().strip() or "")
         if not folder.exists() or not folder.is_dir():
             return []
-        pattern = self._glob_pattern()
-        return xrdpeak.as_file_list(folder, search_item=pattern)
+        return xrdpeak.ordered_files(self._matching_folder_paths(folder))
+
+    def _matching_folder_paths(self, folder):
+        dtype = self.type_var.get().lower()
+        paths = []
+        for path in folder.iterdir():
+            ext = path.suffix.lower()
+            stem = path.stem.lower()
+            if ext == ".chi":
+                matches = stem.endswith(dtype)
+            elif ext == ".xy":
+                # Untagged XY curves use the axis selected in the monitor.
+                matches = not stem.endswith(("_tth", "_q")) or stem.endswith("_" + dtype)
+            else:
+                continue
+            if matches and path.is_file():
+                paths.append(path)
+        return sorted(paths, key=natural_sort_key)
 
     def _safe_float(self, var, label, allow_empty=False):
         text = var.get().strip()
@@ -887,7 +892,7 @@ class XRDMapGUI(LayoutMixin, DetectorInspectorMixin, tk.Tk):
             if not files:
                 messagebox.showwarning(
                     "No files",
-                    f"No files to plot. Add files or set a valid watch folder with matching {self._glob_pattern()} files.")
+                    "No files to plot. Add CHI or XY files or choose a watch folder with curves for the selected axis.")
                 return
 
             xmin = float(self.xmin_var.get()) if self.xmin_var.get() else None
