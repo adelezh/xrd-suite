@@ -161,6 +161,30 @@ def test_zero_spread_empty_bins_and_lifecycle(synthetic):
     assert not result_matches(replace(c,diagnostic=None),'file-a',identity,5,5)
 
 
+@pytest.mark.parametrize('method,split',[
+    ('percentile','no'),('sigma_clip','bbox'),
+    ('percentile','bbox'),('percentile','full')])
+def test_split_workspace_limit_uses_actual_backend(synthetic,monkeypatch,method,split):
+    import xrd_suite.pyfai_diagnostics as adapter
+    engine,image=synthetic
+    settings=Settings(method_1d=method,pixel_splitting=split,radial_bins=19,
+                      radial_range=(.3,3.7),error_model='poisson')
+    before=engine.integrate(image,settings,two=False)[0][0]
+    # Stored detector arrays fit; the additional contribution-workspace
+    # estimate does not. Sigma must use its actual no-split backend even when
+    # a different choice is retained for average/percentile integration.
+    monkeypatch.setattr(adapter,'MAX_DIAGNOSTIC_BYTES',image.size*24)
+    curve=engine.integrate(image,settings,two=False,diagnostics=True)[0][0]
+    np.testing.assert_array_equal(curve.intensity,before.intensity)
+    np.testing.assert_array_equal(curve.sigma,before.sigma)
+    if curve.metadata['method'][0]=='no':
+        assert curve.diagnostic is not None,curve.metadata['filter_diagnostic']
+        assert curve.diagnostic.nbytes<=adapter.MAX_DIAGNOSTIC_BYTES
+    else:
+        assert curve.diagnostic is None
+        assert 'Split contribution overlay' in curve.metadata['filter_diagnostic']['reason']
+
+
 def test_unknown_version_and_budget_fail_closed(synthetic,monkeypatch):
     import xrd_suite.pyfai_diagnostics as adapter
     engine,image=synthetic;s=Settings(method_1d='sigma_clip',radial_bins=12)

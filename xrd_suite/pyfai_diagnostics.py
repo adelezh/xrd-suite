@@ -121,7 +121,10 @@ def capture(ai, result, image, settings, integration_mask, original_mask, metada
             raise UnsupportedDiagnostic('Unrecognized preprocessing buffer or contribution table.')
         if settings.method_1d == 'sigma_clip' and (np.any(coefficients != 1) or len(np.unique(pixels)) != len(pixels)):
             raise UnsupportedDiagnostic('Expected one unsplit contribution per detector pixel.')
-        if len(pixels)*64 + image.size*22 > MAX_DIAGNOSTIC_BYTES:
+        # Split tables can expand to many contributions per detector pixel.
+        # Apply this extra workspace guard only to an actually split backend;
+        # the stored-overlay size limit above still applies to every mode.
+        if method.split.lower() != 'no' and len(pixels)*64 + image.size*22 > MAX_DIAGNOSTIC_BYTES:
             raise UnsupportedDiagnostic('Split contribution overlay exceeds the 128 MiB diagnostic memory limit.')
         bins = np.repeat(np.arange(len(indptr)-1), np.diff(indptr))
         values = pre[pixels]
