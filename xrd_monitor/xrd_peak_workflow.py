@@ -32,11 +32,11 @@ RESULT_COLUMNS = [
     "status",
 ]
 
-_SEQUENCE_RE = re.compile(r"-(\d+)_mean_(?:tth|q)\.chi$", re.IGNORECASE)
+_SEQUENCE_RE = re.compile(r"-(\d+)_mean_(?:tth|q)\.(?:chi|xy)$", re.IGNORECASE)
 
 
 def parse_sequence(filename) -> int:
-    """Return the integer sequence from a recognized '-N_mean_tth.chi' or '-N_mean_q.chi' suffix."""
+    """Return the integer sequence from a CHI or XY filename ending in -N_mean_tth or -N_mean_q."""
     name = Path(filename).name
     match = _SEQUENCE_RE.search(name)
     if not match:

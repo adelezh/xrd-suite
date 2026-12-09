@@ -116,14 +116,29 @@ def monitor_checks(folder,output):
     import numpy as np
     import matplotlib.pyplot as plt
     from xrd_monitor.xrd_map_gui import XRDMapGUI
+    integration = folder / 'integration'
+    xy = integration / 'synthetic_primary-1_mean_tth.xy'
+    xy.with_suffix('.chi').rename(xy)
     app=XRDMapGUI();errors=[]
     app.report_callback_exception=lambda typ,exc,tb:errors.append(str(exc))
     try:
         with patch('tkinter.messagebox.showerror',side_effect=lambda *a,**k:errors.append(str(a))),patch('tkinter.messagebox.showwarning'):
             app.geometry('1000x950+10+10');pump(app)
+            with patch('tkinter.filedialog.askdirectory', return_value=str(integration)) as choose:
+                invoke(app, 'Load calibration')
+                choose.assert_called_once()
+            loaded = app._calibration
+            assert loaded.folder == str(integration.resolve())
+            assert Path(loaded.sources[0]).name in app.calibration_status_var.get()
+            with patch('tkinter.filedialog.askdirectory', return_value=''):
+                invoke(app, 'Load calibration')
+            with patch('tkinter.filedialog.askdirectory', return_value=str(folder)), patch('tkinter.messagebox.showerror') as error:
+                invoke(app, 'Load calibration')
+                assert 'integration folder' in error.call_args.args[1]
+            assert app._calibration is loaded
             app.watch_folder_var.set(str(folder/'integration'));app.xmin_var.set('1.5');app.xmax_var.set('5')
             app._auto_scan_and_plot();pump(app)
-            assert len(app.selected_files)==2 and all('_tth.chi' in p for p in app.selected_files)
+            assert [Path(p).name for p in app.selected_files] == [xy.name, 'synthetic_primary-2_mean_tth.chi']
             assert app._ext_fig is not None and app._calibration is not None
             app.plot_mode_var.set('overlay');app.plot();pump(app)
             selected=app.selected_files[0];app.file_list.selection_set(selected);app.show_detector_inspector();pump(app)
@@ -142,6 +157,10 @@ def monitor_checks(folder,output):
             app.fit_peak_trend();pump(app);assert app._peak_fig is not None
             app.sim_xmin_var.set('2.5');app.sim_xmax_var.set('3.5');app.plot_similarity_trend();pump(app)
             assert app._similarity_fig is not None
+            generic = integration / 'sample.xy'
+            np.savetxt(generic, [[2, 10], [3, 20]])
+            assert str(generic) in app._scan_folder_files()
+            assert str(generic) in app._folder_snapshot(integration)[0]
             capture(app,output/'monitor-window.png')
             assert not errors,errors
             print('Monitor GUI: watcher signatures, q/tth filtering, map/overlay external plots, scan identity, explicit detector inspection, calibration, ring guide, tracking and similarity passed.',flush=True)
