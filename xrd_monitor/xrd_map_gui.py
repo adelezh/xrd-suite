@@ -18,6 +18,7 @@ from matplotlib.colors import LogNorm
 from . import xrd_peak_workflow as xrdpeak
 from .xrd_detector_inspector import DetectorInspectorMixin
 from .xrd_ui_layout import LayoutMixin
+from .xrd_match import MatchMixin
 from . import xrd_calculated_phases as calculated
 
 natural_sort_key = xrdpeak.natural_sort_key
@@ -58,7 +59,7 @@ class PeakTrack:
     results: object | None = field(default=None, repr=False)
 
 # --------------- GUI -----------------
-class XRDMapGUI(LayoutMixin, DetectorInspectorMixin, tk.Tk):
+class XRDMapGUI(LayoutMixin, DetectorInspectorMixin, MatchMixin, tk.Tk):
     def __init__(self):
         super().__init__()
         self.title("XRD Map / Overlay (popup figure)")
@@ -70,6 +71,12 @@ class XRDMapGUI(LayoutMixin, DetectorInspectorMixin, tk.Tk):
         self._last_snapshot = None
         self._auto_job = None
         self.last_dir = default_workspace()
+        self._match_wavelengths = {}
+        menu = tk.Menu(self)
+        settings = tk.Menu(menu, tearoff=False)
+        settings.add_command(label='Change Match! executable…', command=self.change_match_executable)
+        menu.add_cascade(label='Settings', menu=settings)
+        self.configure(menu=menu)
         self._watch_picker_passpath = None
         self.calculated_phases = []
         self._next_calculated_phase_id = 1
@@ -233,6 +240,8 @@ class XRDMapGUI(LayoutMixin, DetectorInspectorMixin, tk.Tk):
         ttk.Label(selected, textvariable=self.scan_summary_var).grid(row=0, column=0, sticky='w')
         self.inspect_scan_button = ttk.Button(selected, text='Inspect 2D/1D', command=self.show_detector_inspector, state='disabled')
         self.inspect_scan_button.grid(row=0, column=1, sticky='w', padx=4)
+        self.match_button = ttk.Button(actions, text='Open in Match!', command=self.open_in_match, state='disabled')
+        self.match_button.grid(row=1, column=2, sticky='ew', padx=2, pady=2)
         ttk.Checkbutton(footer, text='Plot only selected files', variable=self.use_selected_only_var).pack(anchor='w')
         self.calibration_compact_var = tk.StringVar(value='Calibration unavailable')
         ttk.Label(footer, textvariable=self.calibration_compact_var).pack(anchor='w', pady=4)

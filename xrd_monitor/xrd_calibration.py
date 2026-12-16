@@ -48,7 +48,7 @@ def _plain(node, yaml, ancestors=()):
         loader.dispose()
 
 
-def read_calibration_metadata(path):
+def _calibration_mapping(path):
     try:
         import yaml
     except ImportError as exc:
@@ -67,6 +67,18 @@ def read_calibration_metadata(path):
     raw = _plain(matches[0], yaml)
     if not isinstance(raw, dict):
         raise ValueError('calibration_md must be a mapping')
+    return raw
+
+
+def read_wavelength_angstrom(path):
+    value = _calibration_mapping(path).get('Wavelength')
+    if type(value) not in (int, float) or not np.isfinite(value) or value <= 0:
+        raise ValueError('Invalid calibration wavelength')
+    return value * 1e10
+
+
+def read_calibration_metadata(path):
+    raw = _calibration_mapping(path)
     result = {}
     for key in ('Distance', 'Poni1', 'Poni2', 'Rot1', 'Rot2', 'Rot3', 'Wavelength'):
         value = raw.get(key)
