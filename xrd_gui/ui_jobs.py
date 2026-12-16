@@ -29,9 +29,9 @@ class JobsMixin:
         box.add(ttk.Button(box,text='Choose files…',command=lambda:self.guard(lambda:self.job_inputs(prefix))))
         box.add(ttk.Button(box,text='Use diagnostic file selection',command=lambda:self.guard(lambda:self.job_use_diagnostic(prefix))))
         count=tk.StringVar(value='0 input files');box.add(ttk.Label(box,textvariable=count,style='Muted.TLabel'));setattr(self,prefix+'_count',count)
-    def destination_section(self,parent,variables,styles=True):
+    def destination_section(self,parent,variables,folder_key,styles=True):
         box=Form(parent,'Destination');box.pack(fill='x',pady=(0,10))
-        box.field('Output folder',variables['folder']);box.add(ttk.Button(box,text='Browse folder…',command=lambda:self.guard(lambda:self.job_folder(variables['folder']))))
+        box.field('Output folder',variables['folder']);box.add(ttk.Button(box,text='Browse folder…',command=lambda:self.guard(lambda:self.job_folder(variables['folder'],folder_key))))
         if styles:box.field('Filename style',variables['naming'],['Keep original','Shorten standard'])
         box.field('Existing files',variables['policy'],['Skip','Overwrite','Unique name'])
         box.check('Save metadata (.json)',self.save_metadata)
@@ -50,7 +50,7 @@ class JobsMixin:
         for name,var in [('2θ (°)',self.btth),('q (Å⁻¹)',self.bq)]:ttk.Checkbutton(row,text=name,variable=var).pack(side='left',padx=(0,8))
         self.batch_format=box.field('1D format',self.bvars['extension'],['.xy','.chi','.xye'])
         box.note('Both units use the same numeric range in their respective units. Leave the range blank for full coverage.')
-        self.destination_section(body,self.bvars)
+        self.destination_section(body,self.bvars,'batch_destination')
         self.batch_validation=tk.StringVar();label=ttk.Label(body,textvariable=self.batch_validation,style='Error.TLabel',wraplength=280);label.pack(fill='x')
         body.bind('<Configure>',lambda e:label.configure(wraplength=max(140,e.width-24)))
         for var in list(self.bvars.values())+[self.bone,self.btwo,self.btth,self.bq]:var.trace_add('write',lambda *_:self.live_preview('batch'))
@@ -62,7 +62,7 @@ class JobsMixin:
         self.live_preview('batch')
     def job_inputs(self,prefix):
         types=[('TIFF images','*.tif *.tiff')] if prefix=='batch' else [('Detector / curves','*.tif *.tiff *.xy *.chi *.xye')]
-        files=self.choose(multiple=True,types=types)
+        files=self.choose(prefix+'_files',multiple=True,types=types,legacy='input')
         if files:setattr(self,prefix+'_files',sorted(files,key=natural_key));self.input_changed(prefix)
     def job_use_diagnostic(self,prefix):setattr(self,prefix+'_files',self.selected_files());self.input_changed(prefix)
     def input_changed(self,prefix):
@@ -124,7 +124,7 @@ class JobsMixin:
             box.add(self.approx_widget)
             box.add(ttk.Button(box,text='Uncertainty help…',command=lambda:self.help_dialog('TOPAS uncertainties','Existing sigma is preserved and scaled by the absolute scale factor.\n\nFor missing sigma only, the optional estimate is sqrt(max(original I, 1)), before scaling. The floor avoids zero or undefined sigma; it does not recover true counting uncertainties. Original intensity is preserved except for the chosen scale.\n\nExports preserve x values and units; no q-to-2theta conversion is performed.')))
             box.note('Headerless XY / XYE only. Existing valid sigma is preserved.')
-        self.destination_section(parent,self.mvars,styles=False)
+        self.destination_section(parent,self.mvars,'manip_destination',styles=False)
         self.manip_actions.primary.configure(text={'Sum':'Sum Groups','Average':'Average Groups','Copy / Rename':'Copy & Rename','For TOPAS':'Prepare TOPAS Files'}[op])
         self.update_manip_visibility()
     def detect_missing_sigma(self):

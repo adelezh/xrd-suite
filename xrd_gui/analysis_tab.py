@@ -184,7 +184,7 @@ class AnalysisTab(ttk.Frame):
         self.button(win,'Add selected to Analysis',add)
 
     def import_dialog(self):
-        paths=filedialog.askopenfilenames(parent=self,initialdir=self.app.initialdir('input'),filetypes=[('Curves','*.xy *.chi *.xye')])
+        paths=self.app.choose('import_curves',multiple=True,types=[('Curves','*.xy *.chi *.xye')],legacy='input')
         if not paths:return
         def done(curves):
             self.add_curves(curves)
@@ -310,11 +310,11 @@ class AnalysisTab(ttk.Frame):
 
     def export_csv(self):
         if not self.collection.entries:raise ValueError('No retained curves to export.')
-        path=filedialog.asksaveasfilename(parent=self,initialdir=self.app.initialdir('output'),defaultextension='.csv',filetypes=[('CSV','*.csv')])
+        path=filedialog.asksaveasfilename(parent=self,initialdir=self.app.initialdir('export_csv','output'),defaultextension='.csv',filetypes=[('CSV','*.csv')])
         if path:
-            export_fits(path,self.collection.entries.values());self.app.prefs.remember('output',str(Path(path).parent))
+            export_fits(path,self.collection.entries.values());self.app.prefs.remember_folder('export_csv',Path(path).parent)
 
     def export_plot(self):
-        path=filedialog.asksaveasfilename(parent=self,initialdir=self.app.initialdir('output'),defaultextension='.png',filetypes=[('PNG','*.png')])
+        path=filedialog.asksaveasfilename(parent=self,initialdir=self.app.initialdir('export_png','output'),defaultextension='.png',filetypes=[('PNG','*.png')])
         if path:
-            self.figure.savefig(path,dpi=180);self.app.prefs.remember('output',str(Path(path).parent))
+            self.figure.savefig(path,dpi=180);self.app.prefs.remember_folder('export_png',Path(path).parent)

@@ -83,20 +83,22 @@ class App(MethodsMixin, LayoutMixin, PlotMixin, JobsMixin, tk.Tk):
         self.after_cancel(self._poll_job)
         self.update_idletasks()
         self.destroy()
-    def initialdir(self,key): return self.prefs.data.get(key,self.workspace.get())
-    def choose(self,key='input',multiple=False,folder=False,types=None):
-        kwargs = dict(parent=self,initialdir=self.initialdir(key))
+    def initialdir(self,key,legacy=None):
+        folders = self.prefs.data.get('dialog_folders', {})
+        return folders.get(key,self.prefs.data.get(legacy or key,self.workspace.get()))
+    def choose(self,key,multiple=False,folder=False,types=None,legacy=None):
+        kwargs = dict(parent=self,initialdir=self.initialdir(key,legacy))
         if types: kwargs['filetypes']=types
         result = filedialog.askdirectory(**kwargs) if folder else (filedialog.askopenfilenames(**kwargs) if multiple else filedialog.askopenfilename(**kwargs))
         if result:
             first = result[0] if multiple else result
-            self.prefs.remember(key,first if folder else str(Path(first).parent))
+            self.prefs.remember_folder(key,first if folder else Path(first).parent)
         return result
     def set_workspace(self):
         if not Path(self.workspace.get()).is_dir(): raise ValueError('Workspace folder does not exist.')
         self.prefs.remember('workspace',self.workspace.get()); self.recent.configure(values=self.prefs.data['recent'])
     def browse_workspace(self):
-        p = self.choose('workspace',folder=True)
+        p = filedialog.askdirectory(parent=self,initialdir=self.prefs.data.get('workspace',self.workspace.get()))
         if p: self.workspace.set(p); self.set_workspace()
     def load_path(self,var,key):
         p = self.choose(key,types=[('Calibration','*.poni')] if key=='calibration' else [('Masks','*.npy *.tif *.tiff *.edf *.cbf'),('All','*.*')])
@@ -154,10 +156,10 @@ class App(MethodsMixin, LayoutMixin, PlotMixin, JobsMixin, tk.Tk):
         if v['minimum'] or v['maximum']: radial=(float(v['minimum']),float(v['maximum']))
         return Settings(unit=v['unit'],radial_bins=int(v['radial_bins']),azimuth_bins=int(v['azimuth_bins']),radial_range=radial,sector=self.sector.get(),start=float(v['start']),end=float(v['end']),solid_angle=self.solid.get(),polarization=float(v['polarization']),error_model=v['error_model'],variance=v['variance'],compare_full=self.compare.get(),**self.method_options(one)).validate()
     def add_files(self):
-        p=self.choose(multiple=True,types=[('TIFF images','*.tif *.tiff')])
+        p=self.choose('add_files',multiple=True,types=[('TIFF images','*.tif *.tiff')],legacy='input')
         if p:self.files=sorted(set(self.files+list(p)),key=natural_key); self.refresh_files()
     def add_folder(self):
-        p=self.choose(folder=True)
+        p=self.choose('add_folder',folder=True,legacy='input')
         if p:self.files=sorted(set(self.files+[str(f) for f in Path(p).iterdir() if f.suffix.lower() in ('.tif','.tiff')]),key=natural_key); self.refresh_files()
     def load_active(self):
         from xrd_suite.filter_diagnostics import image_identity
@@ -222,6 +224,7 @@ class App(MethodsMixin, LayoutMixin, PlotMixin, JobsMixin, tk.Tk):
         self.prefs.save()
 
     def save_dialog(self,two):
+        folder_key = 'save_map' if two else 'save_curve'
         if (two and self.map_result is None) or (not two and not self.curves):raise ValueError('Run the requested integration first.')
         win=tk.Toplevel(self); win.title('Save 2D' if two else 'Save 1D'); win.transient(self)
         choice=tk.StringVar(value='0'); fmt=tk.StringVar(value='npz' if two else 'xy')
@@ -237,17 +240,17 @@ class App(MethodsMixin, LayoutMixin, PlotMixin, JobsMixin, tk.Tk):
             saved_settings=Settings(**meta['settings'])
             name=output_name(meta.get('source','result'),unit='tth' if saved_settings.unit=='2th_deg' else 'q',extension=ext)
             if not two:name=add_method_tag(name,saved_settings)
-            p=filedialog.asksaveasfilename(parent=win,initialdir=self.initialdir('output'),initialfile=name,defaultextension=ext,filetypes=[('Output','*'+ext)])
+            p=filedialog.asksaveasfilename(parent=win,initialdir=self.initialdir(folder_key,'output'),initialfile=name,defaultextension=ext,filetypes=[('Output','*'+ext)])
             if not p:return
             if Path(p).exists() or Path(p+'.json').exists():raise ValueError('Choose a new filename to preserve existing output.')
             omitted=0
             if plot:atomic_write(p,lambda q:(self.map_ax if two else self.curve_ax).figure.savefig(q,dpi=180))
             elif two:write_map(p,self.map_result,self.map_meta)
             else:omitted=write_curve(p,self.curves[int(choice.get().split(':')[0])],save_metadata=self.save_metadata.get())
-            self.prefs.remember('output',str(Path(p).parent)); self.status.set('Saved '+p+(f' ({omitted} undefined bins omitted'+('; see JSON metadata)' if self.save_metadata.get() else ')') if omitted else '')); win.destroy()
+            self.prefs.remember_folder(folder_key,Path(p).parent); self.status.set('Saved '+p+(f' ({omitted} undefined bins omitted'+('; see JSON metadata)' if self.save_metadata.get() else ')') if omitted else '')); win.destroy()
         row=ttk.Frame(win); row.pack(); self.button(row,'Save numerical data',save); self.button(row,'Export plot PNG',lambda:save(True))
-    def job_folder(self,var):
-        p=self.choose('output',folder=True)
+    def job_folder(self,var,key):
+        p=self.choose(key,folder=True,legacy='output')
         if p:var.set(p)
     def get_batch_plan(self):
         if self.batch_settings and self.bone.get() and self.bvars['extension'].get()=='.xye':self.batch_settings.validate_xye()

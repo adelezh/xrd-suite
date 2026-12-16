@@ -77,9 +77,20 @@ class Preferences:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.path.write_text(json.dumps(self.data, indent=2))
     def remember(self, key, path):
+        if key == 'workspace':
+            from xrd_suite.paths import default_workspace
+            previous = self.data.get('workspace') or default_workspace()
+            if Path(previous).resolve() != Path(path).resolve():
+                self.data.pop('dialog_folders', None)
+                for legacy in ('input', 'output', 'calibration', 'mask', 'variance'):
+                    self.data.pop(legacy, None)
         self.data[key] = str(path)
         if key == 'workspace':
             self.data['recent'] = list(dict.fromkeys([str(path)] + self.data.get('recent', [])))[:10]
+        self.save()
+
+    def remember_folder(self, key, folder):
+        self.data.setdefault('dialog_folders', {})[key] = str(folder)
         self.save()
 
 

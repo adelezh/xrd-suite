@@ -70,6 +70,7 @@ class XRDMapGUI(LayoutMixin, DetectorInspectorMixin, tk.Tk):
         self._last_snapshot = None
         self._auto_job = None
         self.last_dir = default_workspace()
+        self._watch_picker_passpath = None
         self.calculated_phases = []
         self._next_calculated_phase_id = 1
         self._cif_results = queue.Queue()
@@ -424,8 +425,11 @@ class XRDMapGUI(LayoutMixin, DetectorInspectorMixin, tk.Tk):
         return Path(self.basepath_var.get().strip() or "/")
 
     def choose_watch_folder(self):
-        # use last_dir if available, else use passpath
-        initial_dir = self._folder_dialog_initial_dir()
+        passpath = self._compute_passpath()
+        if passpath.is_dir() and passpath != self._watch_picker_passpath:
+            initial_dir = passpath
+        else:
+            initial_dir = self._folder_dialog_initial_dir()
 
         d = filedialog.askdirectory(
             title="Choose folder to watch",
@@ -436,15 +440,17 @@ class XRDMapGUI(LayoutMixin, DetectorInspectorMixin, tk.Tk):
             # save this directory for next time
             self.watch_folder_var.set(d)
             self.last_dir = d
+            self._watch_picker_passpath = passpath
             self._last_snapshot = None
 
     def browse_passpath(self):
-        initial_dir = self._compute_passpath()
-        if not initial_dir.exists():
+        passpath = self._compute_passpath()
+        initial_dir = passpath
+        if not initial_dir.is_dir():
             if not messagebox.askyesno("Path not found",
                                        f"PASS path does not exist:\n{initial_dir}\n\nOpen parent folder instead?"):
                 return
-            while not initial_dir.exists() and initial_dir != initial_dir.parent:
+            while not initial_dir.is_dir() and initial_dir != initial_dir.parent:
                 initial_dir = initial_dir.parent
             if not initial_dir.exists():
                 initial_dir = Path(self.basepath_var.get().strip() or "/")
@@ -454,6 +460,7 @@ class XRDMapGUI(LayoutMixin, DetectorInspectorMixin, tk.Tk):
         )
         if d:
             self.last_dir = d
+            self._watch_picker_passpath = passpath
 
     # ---------- File operations ----------
     def add_files(self):
