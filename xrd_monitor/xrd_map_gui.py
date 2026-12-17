@@ -240,11 +240,9 @@ class XRDMapGUI(LayoutMixin, DetectorInspectorMixin, MatchMixin, tk.Tk):
         ttk.Label(selected, textvariable=self.scan_summary_var).grid(row=0, column=0, sticky='w')
         self.inspect_scan_button = ttk.Button(selected, text='Inspect 2D/1D', command=self.show_detector_inspector, state='disabled')
         self.inspect_scan_button.grid(row=0, column=1, sticky='w', padx=4)
-        self.match_button = ttk.Button(actions, text='Open in Match!', command=self.open_in_match, state='disabled')
-        self.match_button.grid(row=1, column=2, sticky='ew', padx=2, pady=2)
         self.match_search_button = ttk.Button(actions, text='Search in Match!…',
             command=lambda: self.open_in_match(search=True), state='disabled')
-        self.match_search_button.grid(row=2, column=2, sticky='ew', padx=2, pady=2)
+        self.match_search_button.grid(row=1, column=2, sticky='ew', padx=2, pady=2)
         ttk.Checkbutton(footer, text='Plot only selected files', variable=self.use_selected_only_var).pack(anchor='w')
         self.calibration_compact_var = tk.StringVar(value='Calibration unavailable')
         ttk.Label(footer, textvariable=self.calibration_compact_var).pack(anchor='w', pady=4)

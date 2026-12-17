@@ -141,7 +141,6 @@ class LayoutMixin:
         self.scan_summary_var.set(message)
         self.inspect_scan_button.configure(state='normal' if valid else 'disabled')
         match_state = 'normal' if len(selected) == 1 and not self._match_transfer_pending else 'disabled'
-        self.match_button.configure(state=match_state)
         self.match_search_button.configure(state=match_state)
         folder = self.watch_folder_var.get().strip()
         short = ('…'+folder[-85:]) if len(folder)>86 else folder

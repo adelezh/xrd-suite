@@ -163,7 +163,6 @@ class MatchMixin:
         # Windows UI Automation can query the monitor while locating Match!'s
         # popup menu. Keep the Tk thread dispatching messages until it finishes.
         self._match_transfer_pending = True
-        self.match_button.state(['disabled'])
         self.match_search_button.state(['disabled'])
         executor = ThreadPoolExecutor(max_workers=1)
         future = executor.submit(transfer)
