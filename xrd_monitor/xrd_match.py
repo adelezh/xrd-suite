@@ -19,6 +19,7 @@ from .xrd_calibration import read_wavelength_angstrom
 from .xrd_detector_inspector import integration_metadata
 from .xrd_peak_workflow import loadxy
 from .match_window import submit_script
+from .match_search import SearchDialog
 
 
 BEAMLINE_MATCH = Path('/opt/Match4/Match.sh')
@@ -105,8 +106,8 @@ def save_before_import(pid, script, destination):
     raise ValueError('Could not confirm the previous document was saved. The next scan was not submitted.')
 
 
-def launch_scan(executable, path, axis, wavelength):
-    x, y = loadxy(path)
+def launch_scan(executable, path, axis, wavelength, search=None):
+    x, y = loadxy(path) if search is None else (search.x, search.y)
     if axis not in ('q', 'd', '2theta'):
         raise ValueError('Choose the scan axis before opening Match!.')
     if axis == '2theta' and wavelength is None:
@@ -126,6 +127,7 @@ def launch_scan(executable, path, axis, wavelength):
     name = re.sub(r'[^\w .-]', '_', path.stem) or 'scan'
     profile = folder / (name + '.dat')
     script = folder / 'open.mbf'
+    criteria = folder / 'composition.mss'
     try:
         if any(c in profile.as_posix() for c in ('"', '\r', '\n')):
             raise ValueError('The temporary directory cannot be quoted in a Match! script.')
@@ -135,6 +137,9 @@ def launch_scan(executable, path, axis, wavelength):
         if wavelength is not None:
             commands.append(f'set_default_wavelength({wavelength:.15g})')
         commands.append(f'import("{profile.as_posix()}")')
+        if search is not None:
+            criteria.write_bytes(search.rules)
+            commands.extend([f'import_selection_criteria("{criteria.as_posix()}")', 'search-match'])
         script.write_text('\n'.join(commands) + '\n', encoding='utf-8')
         if executable is not None:
             subprocess.Popen([str(executable), str(script)])
@@ -142,6 +147,7 @@ def launch_scan(executable, path, axis, wavelength):
     except (ValueError, OSError):
         script.unlink(missing_ok=True)
         profile.unlink(missing_ok=True)
+        criteria.unlink(missing_ok=True)
         folder.rmdir()
         raise
 
@@ -158,6 +164,7 @@ class MatchMixin:
         # popup menu. Keep the Tk thread dispatching messages until it finishes.
         self._match_transfer_pending = True
         self.match_button.state(['disabled'])
+        self.match_search_button.state(['disabled'])
         executor = ThreadPoolExecutor(max_workers=1)
         future = executor.submit(transfer)
         executor.shutdown(wait=False)
@@ -195,7 +202,7 @@ class MatchMixin:
         except (OSError, ValueError) as exc:
             messagebox.showerror('Match! executable', str(exc), parent=self)
 
-    def open_in_match(self):
+    def open_in_match(self, *, search=False):
         if self._match_transfer_pending:
             return
         selected = self._selected_file_paths()
@@ -226,6 +233,21 @@ class MatchMixin:
                     if not math.isfinite(wavelength) or wavelength <= 0:
                         raise ValueError('Enter a finite positive wavelength in Å.')
 
+            pattern = None
+            if search:
+                x, y = loadxy(path)
+                pattern = SearchDialog(self, path, x, y, axis, wavelength, self.calc_wavelength_var.get()).result
+                if pattern is None:
+                    return
+                if wavelength is None and pattern.wavelength is not None:
+                    source = 'user confirmed'
+                wavelength = pattern.wavelength
+
+            def prepare(executable):
+                if pattern is not None:
+                    return launch_scan(executable, path, axis, wavelength, search=pattern)
+                return launch_scan(executable, path, axis, wavelength)
+
             config = settings_dir() / 'match-executable.txt'
             saved = Path(config.read_text(encoding='utf-8')) if config.is_file() else None
             exe = saved or BEAMLINE_MATCH
@@ -237,7 +259,7 @@ class MatchMixin:
             else:
                 running = bool(processes)
             if running and (processes is None or sys.platform not in ('win32', 'linux')):
-                script = launch_scan(None, path, axis, wavelength)
+                script = prepare(None)
                 self.clipboard_clear()
                 self.clipboard_append(str(script))
                 messagebox.showinfo('Use the open Match! window',
@@ -249,7 +271,8 @@ class MatchMixin:
             def sent():
                 if axis == '2theta' and source == 'user confirmed':
                     self._match_wavelengths[path] = wavelength
-                self.shared_status_var.set(f'Sent {path.name} to Match! · '
+                action = 'Search submitted for' if search else 'Sent'
+                self.shared_status_var.set(f'{action} {path.name} · Match! · '
                     + ('2θ' if axis == '2theta' else 'd-spacing')
                     + (f' · λ = {wavelength:g} Å ({source})' if wavelength else ''))
 
@@ -273,7 +296,7 @@ class MatchMixin:
                     if not destination:
                         return
                 def transfer():
-                    script = launch_scan(None, path, axis, wavelength)
+                    script = prepare(None)
                     if destination:
                         save_before_import(pid, script, destination)
                     submit_script(pid, script)
@@ -284,7 +307,7 @@ class MatchMixin:
                 exe = self._choose_match()
             if exe is None:
                 return
-            launch_scan(exe, path, axis, wavelength)
+            prepare(exe)
             sent()
             if exe != saved:
                 self._save_match(exe)

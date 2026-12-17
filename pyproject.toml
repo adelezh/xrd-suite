@@ -15,6 +15,9 @@ xrd-monitor = "xrd_monitor.launcher:main"
 [tool.setuptools.packages.find]
 include = ["xrd_suite*", "xrd_gui*", "xrd_monitor*"]
 
+[tool.setuptools.package-data]
+xrd_monitor = ["match_all_none.mss"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]

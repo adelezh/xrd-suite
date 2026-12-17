@@ -140,7 +140,9 @@ class LayoutMixin:
             message = f'{len(selected)} files selected' if selected else 'No scan selected'
         self.scan_summary_var.set(message)
         self.inspect_scan_button.configure(state='normal' if valid else 'disabled')
-        self.match_button.configure(state='normal' if len(selected) == 1 and not self._match_transfer_pending else 'disabled')
+        match_state = 'normal' if len(selected) == 1 and not self._match_transfer_pending else 'disabled'
+        self.match_button.configure(state=match_state)
+        self.match_search_button.configure(state=match_state)
         folder = self.watch_folder_var.get().strip()
         short = ('…'+folder[-85:]) if len(folder)>86 else folder
         self.shared_status_var.set(f'{len(self.selected_files)} scans loaded | {short or "No watch folder"}')
